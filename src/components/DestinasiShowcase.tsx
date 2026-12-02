@@ -237,6 +237,8 @@ export default function DestinasiShowcase({ items }: DestinasiShowcaseProps) {
               >
                 {/* Gambar Destinasi */}
                 <img
+                  loading="lazy"
+                  decoding="async"
                   src={item.fotoUrl || FALLBACK_IMAGE}
                   alt={item.nama}
                   className="w-full h-full object-cover"
@@ -383,6 +385,8 @@ export default function DestinasiShowcase({ items }: DestinasiShowcaseProps) {
                 aria-hidden={hidden}
               >
                 <img
+                  loading="lazy"
+                  decoding="async"
                   src={item.fotoUrl || FALLBACK_IMAGE}
                   alt={item.nama}
                   className="w-full h-full object-cover"

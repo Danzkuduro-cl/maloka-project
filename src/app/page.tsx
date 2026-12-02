@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from 'next/link'
+import Image from 'next/image'
 import { prisma } from '@/lib/prisma'
 import TravelPattern from '@/components/TravelPattern'
 import DestinasiShowcase from '@/components/DestinasiShowcase'
@@ -21,6 +22,12 @@ import {
 
 const FALLBACK_HERO_IMAGE =
   'https://images.unsplash.com/photo-1596402184320-417e7178b2cd?auto=format&fit=crop&w=1600&q=80'
+
+// next/image hanya boleh mengoptimasi domain yang terdaftar di next.config.ts.
+// Foto hasil upload admin (data:image/...) atau link dari domain lain ditampilkan apa adanya.
+function canOptimize(src: string) {
+  return src.startsWith('https://images.unsplash.com/')
+}
 
 // Gaya tombol bersama (sama seperti tombol "Cari Wisata")
 const BTN_BASE =
@@ -84,32 +91,31 @@ export const dynamic = 'force-dynamic'
 
 // Server Component: Mengambil data langsung dari PostgreSQL
 export default async function HomePage() {
-  // Query kategori + jumlah destinasi
-  const kategoriList = await prisma.kategori.findMany({
-    include: {
-      _count: { select: { destinasis: true } },
-    },
-    orderBy: { nama: 'asc' },
-  })
-
-  // Query destinasi populer
-  const destinasiPopuler = await prisma.destinasi.findMany({
-    where: { isPopuler: true },
-    include: {
-      kategori: { select: { id: true, nama: true, slug: true } },
-    },
-    take: 6,
-    orderBy: { id: 'asc' },
-  })
-
-  // Query layanan unggulan (dipertahankan)
-  await prisma.layanan.findMany({
-    take: 4,
-    include: {
-      destinasi: { select: { nama: true } },
-    },
-    orderBy: { harga: 'asc' },
-  })
+  // Dua query dijalankan BERSAMAAN (paralel) dengan Promise.all, bukan antre satu per satu.
+  const [kategoriList, destinasiPopuler] = await Promise.all([
+    // Kategori + jumlah destinasi
+    prisma.kategori.findMany({
+      include: {
+        _count: { select: { destinasis: true } },
+      },
+      orderBy: { nama: 'asc' },
+    }),
+    // Destinasi populer: hanya ambil kolom yang benar-benar ditampilkan
+    prisma.destinasi.findMany({
+      where: { isPopuler: true },
+      select: {
+        id: true,
+        nama: true,
+        lokasi: true,
+        fotoUrl: true,
+        hargaTiket: true,
+        isPopuler: true,
+        kategori: { select: { id: true, nama: true, slug: true } },
+      },
+      take: 6,
+      orderBy: { id: 'asc' },
+    }),
+  ])
 
   const destinasiShowcaseItems = destinasiPopuler.map((d) => ({
     id: d.id,
@@ -131,10 +137,14 @@ export default async function HomePage() {
       <div className="relative bg-biru-muda">
         <section className="relative min-h-105 lg:min-h-125 flex items-center justify-start overflow-hidden pt-20 pb-24 lg:pt-24 lg:pb-32">
           {/* Background Full Width Photo */}
-          <img
+          <Image
             src={heroImage}
             alt="Keindahan Magelang"
-            className="absolute inset-0 w-full h-full object-cover"
+            fill
+            priority
+            sizes="100vw"
+            unoptimized={!canOptimize(heroImage)}
+            className="object-cover"
           />
 
           {/* Dark Overlay Gradient (Kembali ke versi aslimu) */}
@@ -457,6 +467,8 @@ export default async function HomePage() {
               {/* Foto Besar Tinggi Melengkung (Kiri) */}
               <div className="w-1/2 aspect-3/4 rounded-t-full rounded-b-3xl overflow-hidden shadow-xl">
                 <img
+                  loading="lazy"
+                  decoding="async"
                   src={destinasiPopuler[0]?.fotoUrl || FALLBACK_HERO_IMAGE}
                   alt="Destinasi Utama"
                   className="w-full h-full object-cover"
@@ -467,6 +479,8 @@ export default async function HomePage() {
               <div className="w-1/2 flex flex-col gap-4">
                 <div className="aspect-3/2 rounded-[1.3rem] overflow-hidden shadow-md">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={destinasiPopuler[1]?.fotoUrl || FALLBACK_HERO_IMAGE}
                     alt="Destinasi Kedua"
                     className="w-full h-full object-cover"
@@ -474,6 +488,8 @@ export default async function HomePage() {
                 </div>
                 <div className="aspect-3/2 rounded-[1.2rem] overflow-hidden shadow-md">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={destinasiPopuler[2]?.fotoUrl || FALLBACK_HERO_IMAGE}
                     alt="Destinasi Ketiga"
                     className="w-full h-full object-cover"
@@ -543,6 +559,8 @@ export default async function HomePage() {
               <div className="aspect-3/4 rounded-2xl overflow-hidden shadow-sm">
                 <Link href={`/wisata/${destinasiPopuler[0].id}`} className="block w-full h-full group">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={destinasiPopuler[0].fotoUrl || FALLBACK_HERO_IMAGE}
                     alt={destinasiPopuler[0].nama}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -554,6 +572,8 @@ export default async function HomePage() {
                 <div className="aspect-4/3 rounded-2xl overflow-hidden shadow-sm">
                   <Link href={`/wisata/${destinasiPopuler[1 % destinasiPopuler.length].id}`} className="block w-full h-full group">
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src="https://images.unsplash.com/photo-1530406574868-4b989cf06d8b?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D"
                       alt={destinasiPopuler[1 % destinasiPopuler.length].nama}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -563,6 +583,8 @@ export default async function HomePage() {
                 <div className="aspect-4/3 rounded-2xl overflow-hidden shadow-sm">
                   <Link href={`/wisata/${destinasiPopuler[2 % destinasiPopuler.length].id}`} className="block w-full h-full group">
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src="https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D"
                       alt={destinasiPopuler[2 % destinasiPopuler.length].nama}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -574,6 +596,8 @@ export default async function HomePage() {
               <div className="aspect-3/5 rounded-2xl overflow-hidden shadow-md ring-2 ring-tosca/30">
                 <Link href={`/wisata/${destinasiPopuler[3 % destinasiPopuler.length].id}`} className="block w-full h-full group">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src="https://images.unsplash.com/photo-1433086966358-54859d0ed716?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D  "
                     alt="Pemandangan Magelang"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -586,6 +610,8 @@ export default async function HomePage() {
               <div className="aspect-4/3 rounded-2xl overflow-hidden shadow-sm">
                 <Link href={`/wisata/${destinasiPopuler[4 % destinasiPopuler.length].id}`} className="block w-full h-full group">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D "
                     alt="Pemandangan Magelang"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -595,6 +621,8 @@ export default async function HomePage() {
                 <div className="aspect-4/3 rounded-2xl overflow-hidden shadow-sm">
                   <Link href={`/wisata/${destinasiPopuler[5 % destinasiPopuler.length].id}`} className="block w-full h-full group">
                     <img
+                      loading="lazy"
+                      decoding="async"
                       src="https://plus.unsplash.com/premium_photo-1677829177642-30def98b0963?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D "
                       alt={destinasiPopuler[5 % destinasiPopuler.length].nama}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -606,6 +634,8 @@ export default async function HomePage() {
               <div className="aspect-3/4 rounded-2xl overflow-hidden shadow-sm">
                 <Link href={`/wisata/${destinasiPopuler[2 % destinasiPopuler.length].id}`} className="block w-full h-full group">
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={destinasiPopuler[2 % destinasiPopuler.length].fotoUrl || FALLBACK_HERO_IMAGE}
                     alt={destinasiPopuler[2 % destinasiPopuler.length].nama}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -622,6 +652,8 @@ export default async function HomePage() {
                   className="aspect-4/3 rounded-2xl overflow-hidden shadow-xs group"
                 >
                   <img
+                    loading="lazy"
+                    decoding="async"
                     src={dest.fotoUrl || FALLBACK_HERO_IMAGE}
                     alt={dest.nama}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
