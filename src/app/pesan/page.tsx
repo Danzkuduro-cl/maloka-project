@@ -1,7 +1,6 @@
-import Link from 'next/link'
+
 import { prisma } from '@/lib/prisma'
 import BookingForm from '@/components/BookingForm'
-import { ArrowLeft, Sparkles } from 'lucide-react'
 
 export default async function PesanPage({
   searchParams,
@@ -14,12 +13,14 @@ export default async function PesanPage({
   // Ambil semua layanan yang tersedia dari database
   const layanans = await prisma.layanan.findMany({
     include: {
-      destinasi: { select: { nama: true } },
+      destinasi: {
+        select: { nama: true },
+      },
     },
     orderBy: [{ tipe: 'asc' }, { harga: 'asc' }],
   })
 
-  // Format Decimal ke string/number agar serializable ke client component
+  // Format Decimal menjadi Number agar serializable ke Client Component
   const formattedLayanans = layanans.map((l) => ({
     id: l.id,
     tipe: l.tipe,
@@ -30,35 +31,22 @@ export default async function PesanPage({
   }))
 
   return (
-    <div className="bg-gray-50 min-h-screen py-10 lg:py-14">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Breadcrumb & Heading */}
+    <div className="min-h-screen bg-white pt-20 pb-8 lg:pt-24 lg:pb-10">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+
+        {/* PAGE HEADER */}
         <div className="mb-8">
-          <Link
-            href="/wisata"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800 mb-3"
+          <h1
+            className="text-[30px] font-extrabold leading-tight tracking-tight text-[#103D4C]"
+            style={{
+              textShadow: '0px 3px 6px rgba(14, 59, 76, 0.45)',
+            }}
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Destinasi</span>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold inline-flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" />
-              Layanan Travel Agent Resmi
-            </span>
-          </div>
-
-          <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight mt-2">
             Form Pemesanan Wisata Magelang
           </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Pilih paket tiket destinasi, jasa pemandu wisata berlisensi, penginapan joglo, atau sewa
-            jeep sunrise dalam satu langkah mudah.
-          </p>
         </div>
 
-        {/* Client Booking Form */}
+        {/* BOOKING FORM */}
         <BookingForm
           layananList={formattedLayanans}
           initialLayananId={initialLayananId}
