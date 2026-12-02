@@ -20,7 +20,7 @@ export default function Navbar() {
   const pathname = usePathname()
 
   // Halaman yang memiliki latar hero gelap di bagian atas (Beranda & Destinasi Wisata)
-  const isHeroPage = pathname === '/' || pathname.startsWith('/wisata')
+  const isHeroPage = true
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
