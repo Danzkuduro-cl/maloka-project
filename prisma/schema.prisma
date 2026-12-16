@@ -69,6 +69,8 @@ model Pesanan {
   totalHarga       Decimal         @db.Decimal(12, 2)
   status           StatusPesanan   @default(PENDING)
   catatan          String?         @db.Text
+  snapToken        String?         // Token pop-up Midtrans Snap
+  paymentType      String?         // Metode bayar (qris, bank_transfer, gopay, dll)
   admin            Admin?          @relation(fields: [adminId], references: [id], onDelete: SetNull)
   adminId          Int?
   detailPesanans   DetailPesanan[]

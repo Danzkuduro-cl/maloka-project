@@ -3,6 +3,7 @@ import { Manrope, Kaushan_Script, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
+import Chatbot from '@/components/Chatbot'
 
 const manrope = Manrope({
   variable: '--font-sans',
@@ -40,6 +41,7 @@ export default function RootLayout({
         <Navbar />
         <main className="flex-1">{children}</main>
         <Footer />
+        <Chatbot />
       </body>
     </html>
   )
