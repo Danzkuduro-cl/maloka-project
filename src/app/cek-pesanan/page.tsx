@@ -1,5 +1,6 @@
 
 import { prisma } from '@/lib/prisma'
+import MidtransPayButton from '@/components/MidtransPayButton'
 import {
   Search,
   CheckCircle2,
@@ -370,13 +371,26 @@ export default async function CekPesananPage({
                 </div>
 
                 <div className="mt-5 flex items-center justify-between border-t border-dashed border-[#DCE8ED] pt-5">
-                  <span className="text-sm font-semibold text-[#607783]">
-                    Total Pembayaran
-                  </span>
+                  <div>
+                    <span className="text-sm font-semibold text-[#607783] block">
+                      Total Pembayaran
+                    </span>
+                    {pesanan.paymentType && (
+                      <span className="mt-1 inline-block rounded-full bg-[#E5F4F7] px-2.5 py-0.5 text-[11px] font-bold uppercase text-[#103D4C]">
+                        Metode: {pesanan.paymentType.replace(/_/g, ' ')}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xl font-extrabold text-[#009689]">
                     {formatRupiah(Number(pesanan.totalHarga))}
                   </span>
                 </div>
+
+                {pesanan.status === 'PENDING' && (
+                  <div className="mt-5 flex justify-end border-t border-[#E7EEF1] pt-4">
+                    <MidtransPayButton kodePesanan={pesanan.kodePesanan} />
+                  </div>
+                )}
               </section>
             </div>
 
