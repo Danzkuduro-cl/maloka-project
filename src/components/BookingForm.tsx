@@ -3,6 +3,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import MidtransPayButton from '@/components/MidtransPayButton'
 import {
   CheckCircle2,
   AlertCircle,
@@ -239,6 +240,14 @@ export default function BookingForm({
           <span className="mt-1 block text-[11px] text-[#718895]">
             Simpan kode ini untuk melakukan pengecekan status pesanan.
           </span>
+        </div>
+
+        <div className="mb-4 flex justify-center">
+          <MidtransPayButton
+            kodePesanan={successData.kodePesanan}
+            label="Bayar Sekarang (QRIS / VA / GoPay)"
+            onPaidSuccess={() => router.push(`/cek-pesanan?kode=${successData.kodePesanan}`)}
+          />
         </div>
 
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
