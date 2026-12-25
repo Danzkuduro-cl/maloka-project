@@ -11,6 +11,12 @@ import {
   CheckCircle2,
   Tags,
   MapPin,
+  Mountain,
+  Landmark,
+  Utensils,
+  MoonStar,
+  FerrisWheel,
+  ArrowRight,
 } from 'lucide-react'
 
 interface KategoriItem {
@@ -21,6 +27,24 @@ interface KategoriItem {
   _count?: {
     destinasis: number
   }
+}
+
+const ICON_THEMES = [
+  { bg: '#E6F7F9', color: '#009688' },
+  { bg: '#FEF5E6', color: '#D9820B' },
+  { bg: '#E5F5F8', color: '#1389A8' },
+  { bg: '#E6F4FC', color: '#0077BD' },
+  { bg: '#E6F5FA', color: '#0E384C' },
+]
+
+function getCategoryIcon(name: string) {
+  const lower = name.toLowerCase()
+  if (lower.includes('alam')) return Mountain
+  if (lower.includes('budaya') || lower.includes('sejarah') || lower.includes('candi')) return Landmark
+  if (lower.includes('kuliner')) return Utensils
+  if (lower.includes('religi')) return MoonStar
+  if (lower.includes('edukasi') || lower.includes('rekreasi')) return FerrisWheel
+  return Tags
 }
 
 export default function AdminKategoriPage() {
@@ -166,192 +190,282 @@ export default function AdminKategoriPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-            Kelola Kategori Wisata
+    <div className="space-y-5 sm:space-y-6">
+      {/* Header Halaman */}
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-biru-sangat-tua tracking-tight">
+            Kelola Kategori
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Atur pengelompokan kategori destinasi wisata Magelang untuk memudahkan pencarian wisatawan.
-          </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/30 transition-all hover:scale-105 shrink-0 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Kategori</span>
-        </button>
-      </div>
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-tosca hover:bg-[#1DA7C4] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-[0_4px_14px_rgba(26,163,198,0.28)] hover:shadow-[0_6px_18px_rgba(29,167,196,0.34)] transition-all shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Kategori</span>
+          </button>
+
+          {/* Bubble Profil Admin — identik dengan halaman Ringkasan */}
+          <div className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full bg-white border border-border shadow-[0_2px_10px_rgba(14,59,76,0.06)] shrink-0">
+            <div className="w-8 h-8 rounded-full bg-linear-to-tr from-biru-tua to-tosca text-white text-xs font-bold flex items-center justify-center shrink-0">
+              AM
+            </div>
+            <div className="leading-tight hidden sm:block max-w-40">
+              <span className="text-xs font-bold text-biru-sangat-tua block truncate">
+                Administrator Maloka
+              </span>
+            </div>
+          </div>
+        </div>
+      </header>
 
       {/* Notifikasi Sukses */}
       {successMsg && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded-xl bg-[#E6F7F9] border border-[#009688]/30 text-biru-sangat-tua text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 shadow-[0_2px_10px_rgba(14,59,76,0.05)]">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#009688] shrink-0" />
             <span>{successMsg}</span>
           </div>
           <button
+            type="button"
             onClick={() => setSuccessMsg('')}
-            className="text-emerald-600 hover:text-emerald-800 p-1 cursor-pointer"
+            aria-label="Tutup notifikasi"
+            className="text-teks-sekunder hover:text-biru-sangat-tua p-1 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Tabel Kategori */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 text-[11px] uppercase tracking-wider font-semibold">
-                <th className="py-3.5 px-6">Nama Kategori</th>
-                <th className="py-3.5 px-6">Slug URL</th>
-                <th className="py-3.5 px-6">Deskripsi</th>
-                <th className="py-3.5 px-6">Jumlah Destinasi</th>
-                <th className="py-3.5 px-6 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-gray-700">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-gray-400">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                    <span>Memuat data kategori dari Supabase...</span>
-                  </td>
-                </tr>
-              ) : kategoris.length > 0 ? (
-                kategoris.map((kat) => (
-                  <tr key={kat.id} className="hover:bg-gray-50/80 transition-colors">
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                          <Tags className="w-4 h-4" />
-                        </div>
-                        <span className="font-bold text-gray-900">{kat.nama}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      <code className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-600 text-xs font-mono">
-                        {kat.slug}
-                      </code>
-                    </td>
-                    <td className="py-4 px-6 text-gray-500 max-w-md">
-                      {kat.deskripsi || <span className="text-gray-300 italic">Tidak ada deskripsi</span>}
-                    </td>
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
-                        <MapPin className="w-3 h-3 text-emerald-600" />
-                        <span>{kat._count?.destinasis ?? 0} Destinasi</span>
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => openEditModal(kat)}
-                          className="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                          title="Edit Kategori"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(kat)}
-                          className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          title="Hapus Kategori"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-gray-400">
-                    Belum ada kategori terdaftar.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+      {/* Grid Card Kategori */}
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-border shadow-[0_6px_22px_rgba(14,59,76,0.09)] py-16 text-center">
+          <Loader2 className="w-7 h-7 animate-spin mx-auto mb-2.5 text-tosca" />
+          <p className="text-xs sm:text-sm font-medium text-teks-sekunder">
+            Memuat data kategori dari Supabase...
+          </p>
         </div>
-      </div>
+      ) : kategoris.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {kategoris.map((kat, idx) => {
+            const Icon = getCategoryIcon(kat.nama)
+            const theme = ICON_THEMES[idx % ICON_THEMES.length]
+            const destCount = kat._count?.destinasis ?? 0
+            const isUsed = destCount > 0
+
+            return (
+              <article
+                key={kat.id}
+                className="bg-white rounded-2xl border border-border shadow-[0_6px_22px_rgba(14,59,76,0.09)] hover:shadow-[0_12px_30px_rgba(14,59,76,0.13)] transition-shadow p-5 sm:p-6 flex flex-col gap-4 h-full"
+              >
+                {/* Header Kartu: Ikon, Nama + Slug, dan Status */}
+                <div className="flex items-start gap-3.5">
+                  <div
+                    className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: theme.bg }}
+                  >
+                    <Icon className="w-5 h-5" style={{ color: theme.color }} />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 className="text-[17px] font-extrabold text-biru-sangat-tua leading-snug tracking-tight">
+                        {kat.nama}
+                      </h2>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 mt-0.5 ${
+                          isUsed
+                            ? 'bg-[#E6F7F9] text-[#00796B]'
+                            : 'bg-[#F2F4F5] text-teks-sekunder'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isUsed ? 'bg-[#009688]' : 'bg-placeholder'
+                          }`}
+                        />
+                        {isUsed ? 'Aktif' : 'Belum dipakai'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] font-mono font-medium text-tosca-tua truncate">
+                      /{kat.slug}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Deskripsi Kategori */}
+                <p className="flex-1 text-[13px] text-teks-sekunder leading-relaxed line-clamp-3">
+                  {kat.deskripsi || (
+                    <span className="italic text-placeholder">Belum ada deskripsi kategori.</span>
+                  )}
+                </p>
+
+                {/* Footer Kartu: Jumlah Destinasi & Tombol Aksi */}
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-biru-tua tabular-nums">
+                    <MapPin className="w-3.5 h-3.5 text-tosca shrink-0" />
+                    <span className="font-bold text-biru-sangat-tua">{destCount}</span>
+                    <span className="text-teks-sekunder font-medium">destinasi</span>
+                  </span>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(kat)}
+                      title="Edit Kategori"
+                      aria-label={`Edit kategori ${kat.nama}`}
+                      className="h-9 px-3.5 rounded-lg bg-[#E6F5FA] hover:bg-tosca text-[#166D86] hover:text-white active:scale-95 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5 shrink-0" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(kat)}
+                      title="Hapus Kategori"
+                      aria-label={`Hapus kategori ${kat.nama}`}
+                      className="h-9 px-3.5 rounded-lg bg-[#FEF2F2] hover:bg-red-500 text-red-600 hover:text-white active:scale-95 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-dashed border-tosca/50 shadow-[0_6px_22px_rgba(14,59,76,0.09)] py-14 px-6 text-center">
+          <Tags className="w-8 h-8 mx-auto mb-2.5 text-tosca" />
+          <p className="text-sm font-bold text-biru-sangat-tua">Belum ada kategori terdaftar</p>
+          <p className="text-xs text-teks-sekunder mt-1">
+            Tambahkan kategori baru untuk mengelompokkan destinasi wisata.
+          </p>
+        </div>
+      )}
 
       {/* MODAL TAMBAH / EDIT KATEGORI */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-6">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  {editingId !== null ? 'Edit Kategori Wisata' : 'Tambah Kategori Baru'}
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Slug URL akan dibuat secara otomatis dari nama kategori.
-                </p>
-              </div>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingId !== null ? 'Edit Kategori' : 'Tambah Kategori Baru'}
+          className="fixed inset-0 z-50 bg-[#0F2B36]/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+        >
+          <form
+            onSubmit={handleSubmit}
+            className="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full shadow-2xl border border-[#E5F5F8] max-h-[92vh] flex flex-col overflow-hidden"
+          >
+            {/* Header Modal */}
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E5F5F8] flex items-center justify-between gap-4 shrink-0 bg-white">
+              <h3 className="text-lg font-extrabold text-[#0F2B36] tracking-tight min-w-0">
+                {editingId !== null ? 'Edit Kategori' : 'Tambah Kategori Baru'}
+              </h3>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+                aria-label="Tutup modal"
+                className="w-9 h-9 rounded-xl border border-[#E5F5F8] bg-white hover:bg-[#F0F9FF] text-[#4A5568] hover:text-[#0F2B36] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {errorMsg && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 text-red-700 text-xs font-medium flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1">Nama Kategori *</label>
-                <input
-                  type="text"
-                  required
-                  value={nama}
-                  onChange={(e) => setNama(e.target.value)}
-                  placeholder="Contoh: Desa Wisata & Balkondes"
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600"
-                />
-              </div>
+            {/* Body Modal */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-red-50 border border-red-100 text-red-700 text-xs font-medium flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Deskripsi Singkat</label>
+                <label className="block text-xs sm:text-[13px] font-bold text-[#0F2B36] mb-1.5">
+                  Nama Kategori <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <Tags className="w-4 h-4 text-[#188A98] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    value={nama}
+                    onChange={(e) => setNama(e.target.value)}
+                    placeholder="Contoh: Desa Wisata & Balkondes"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0F2B36] placeholder:text-[#4A5568]/60 hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs sm:text-[13px] font-bold text-[#0F2B36] mb-1.5">
+                  Deskripsi Singkat
+                </label>
                 <textarea
-                  rows={3}
+                  rows={4}
+                  maxLength={300}
                   value={deskripsi}
                   onChange={(e) => setDeskripsi(e.target.value)}
                   placeholder="Penjelasan singkat mengenai jenis destinasi dalam kategori ini..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0F2B36] placeholder:text-[#4A5568]/60 leading-relaxed hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all resize-y"
                 />
+                <div className="mt-1 flex items-center justify-end">
+                  <span className="text-[11px] font-medium text-[#4A5568] tabular-nums">
+                    {deskripsi.length}/300
+                  </span>
+                </div>
               </div>
+            </div>
 
-              <div className="pt-4 border-t border-gray-100 flex items-center justify-end gap-3">
+            {/* Footer Modal */}
+            <div className="px-5 sm:px-6 py-4 border-t border-[#E5F5F8] bg-[#F0F9FF]/45 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                  nama.trim()
+                    ? 'bg-[#E6F7F9] text-[#00796B] border-[#009688]/25'
+                    : 'bg-[#FEF5E6] text-[#9A6005] border-[#F9A524]/30'
+                }`}
+              >
+                {nama.trim() ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#009688] shrink-0" />
+                ) : (
+                  <AlertCircle className="w-3.5 h-3.5 text-[#D9820B] shrink-0" />
+                )}
+                <span>
+                  {nama.trim()
+                    ? 'Semua data wajib (*) terisi'
+                    : 'Lengkapi nama kategori (*)'}
+                </span>
+              </span>
+
+              <div className="flex items-center gap-2.5 ml-auto">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold cursor-pointer"
+                  className="h-10 px-5 rounded-xl border border-[#E5F5F8] bg-white hover:bg-[#F2F4F5] text-[#4A5568] hover:text-[#0F2B36] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/30 transition-all disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-tosca hover:bg-[#1DA7C4] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-[0_4px_14px_rgba(26,163,198,0.28)] hover:shadow-[0_6px_18px_rgba(29,167,196,0.34)] transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{editingId !== null ? 'Simpan Perubahan' : 'Simpan Kategori'}</span>
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{editingId !== null ? 'Perbarui Kategori' : 'Simpan Kategori'}</span>
+                  {!submitting && <ArrowRight className="w-4 h-4" />}
                 </button>
               </div>
-            </form>
-          </div>
+            </div>
+          </form>
         </div>
       )}
     </div>
