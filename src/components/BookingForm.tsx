@@ -224,10 +224,6 @@ export default function BookingForm({
           Terima Kasih, {namaPemesan}!
         </h2>
 
-        <p className="mt-2 text-sm text-[#718895]">
-          Pesanan layanan wisata Magelang Anda telah tercatat dalam sistem kami.
-        </p>
-
         <div className="my-6 rounded-2xl border border-[#D9EAF0] bg-[#EDF7FA] p-4">
           <span className="block text-xs font-semibold text-[#103D4C]">
             Kode Pesanan Anda:
@@ -245,7 +241,7 @@ export default function BookingForm({
         <div className="mb-4 flex justify-center">
           <MidtransPayButton
             kodePesanan={successData.kodePesanan}
-            label="Bayar Sekarang (QRIS / VA / GoPay)"
+            label="Bayar Sekarang"
             onPaidSuccess={() => router.push(`/cek-pesanan?kode=${successData.kodePesanan}`)}
           />
         </div>

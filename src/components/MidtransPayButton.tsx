@@ -31,7 +31,7 @@ const SNAP_SCRIPT_URL = 'https://app.sandbox.midtrans.com/snap/snap.js'
 
 export default function MidtransPayButton({
   kodePesanan,
-  label = 'Bayar Sekarang (QRIS / VA / E-Wallet)',
+  label = 'Bayar Sekarang',
   className = '',
   onPaidSuccess,
 }: MidtransPayButtonProps) {

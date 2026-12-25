@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
 import {
   Plus,
   Pencil,
@@ -9,21 +11,38 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
-  Search,
   Ticket,
-  UserCheck,
-  Home,
-  Car,
   Globe,
   MapPin,
+  Eye,
+  ArrowRight,
+  ExternalLink,
 } from 'lucide-react'
 
 type TipeLayananType = 'TIKET' | 'TOUR_GUIDE' | 'PENGINAPAN' | 'TRANSPORTASI'
+
+const LAYANAN_TABS: { value: 'ALL' | TipeLayananType; label: string }[] = [
+  { value: 'ALL', label: 'Semua Layanan' },
+  { value: 'TIKET', label: 'Tiket Masuk' },
+  { value: 'TOUR_GUIDE', label: 'Tour Guide' },
+  { value: 'PENGINAPAN', label: 'Penginapan' },
+  { value: 'TRANSPORTASI', label: 'Transportasi' },
+]
 
 interface DestinasiOption {
   id: number
   nama: string
   lokasi: string
+  fotoUrl?: string | null
+  jamBuka?: string
+  jamTutup?: string
+  isPopuler?: boolean
+  kategoriId?: number
+  kategori?: {
+    id: number
+    nama: string
+    slug?: string
+  }
 }
 
 interface LayananItem {
@@ -50,21 +69,54 @@ const TIPE_LABELS: Record<TipeLayananType, string> = {
   TRANSPORTASI: 'Transportasi',
 }
 
-export default function AdminLayananPage() {
-  const [layanans, setLayanans] = useState<LayananItem[]>([])
-  const [destinasis, setDestinasis] = useState<DestinasiOption[]>([])
-  const [loading, setLoading] = useState(true)
+const TIPE_LOGOS: Record<TipeLayananType, string> = {
+  TIKET: '/tiket-masuk.jpg',
+  TOUR_GUIDE: '/tour-guide.jpg',
+  PENGINAPAN: '/penginapan.jpg',
+  TRANSPORTASI: '/transportasi.jpg',
+}
 
-  // Search & Filter
-  const [searchQuery, setSearchQuery] = useState('')
+const TIPE_STYLES: Record<
+  TipeLayananType,
+  { bg: string; text: string; dot: string }
+> = {
+  TIKET: { bg: '#E6F7F9', text: '#00796B', dot: '#009688' },
+  TOUR_GUIDE: { bg: '#E6F4FC', text: '#0067A8', dot: '#0084D1' },
+  PENGINAPAN: { bg: '#FEF5E6', text: '#9A6005', dot: '#F9A524' },
+  TRANSPORTASI: { bg: '#E5F5F8', text: '#166D86', dot: '#1AA3C6' },
+}
+
+// Cache memori ringan sisi klien agar perpindahan kembali ke halaman Layanan terasa instan
+// dan menghindari fetch berulang dalam 30 detik (tanpa mengubah API/backend).
+const CACHE_TTL_MS = 30_000
+let layananClientCache: {
+  layanans: LayananItem[]
+  destinasis: DestinasiOption[]
+  fetchedAt: number
+} | null = null
+
+export default function AdminLayananPage() {
+  const [layanans, setLayanans] = useState<LayananItem[]>(
+    () => layananClientCache?.layanans ?? []
+  )
+  const [destinasis, setDestinasis] = useState<DestinasiOption[]>(
+    () => layananClientCache?.destinasis ?? []
+  )
+  const [loading, setLoading] = useState(() => !layananClientCache)
+  const [loadError, setLoadError] = useState('')
+
+  // Filter Tab Jenis Layanan Asli
   const [activeTipe, setActiveTipe] = useState<'ALL' | TipeLayananType>('ALL')
 
-  // Modal State
+  // Modal Tambah / Edit State
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+
+  // Modal Detail State
+  const [detailItem, setDetailItem] = useState<LayananItem | null>(null)
 
   // Form Fields
   const [nama, setNama] = useState('')
@@ -73,43 +125,95 @@ export default function AdminLayananPage() {
   const [destinasiId, setDestinasiId] = useState('')
   const [deskripsi, setDeskripsi] = useState('')
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (showSpinner = true) => {
     try {
-      setLoading(true)
+      if (showSpinner) setLoading(true)
+      setLoadError('')
       const [resLay, resDest] = await Promise.all([
         fetch('/api/admin/layanan'),
         fetch('/api/admin/destinasi'),
       ])
-      const dataLay = await resLay.json()
-      const dataDest = await resDest.json()
+      const [dataLay, dataDest] = await Promise.all([resLay.json(), resDest.json()])
 
-      if (dataLay.success) setLayanans(dataLay.data)
-      if (dataDest.success) setDestinasis(dataDest.data)
+      let nextLayanans = layananClientCache?.layanans ?? []
+      let nextDestinasis = layananClientCache?.destinasis ?? []
+
+      if (!resLay.ok || !dataLay.success) {
+        if (showSpinner) {
+          setLoadError(dataLay.message || 'Gagal memuat daftar layanan.')
+        }
+      } else {
+        nextLayanans = dataLay.data
+        setLayanans(dataLay.data)
+      }
+      if (resDest.ok && dataDest.success) {
+        nextDestinasis = dataDest.data
+        setDestinasis(dataDest.data)
+      }
+      if (resLay.ok && dataLay.success) {
+        layananClientCache = {
+          layanans: nextLayanans,
+          destinasis: nextDestinasis,
+          fetchedAt: Date.now(),
+        }
+      }
     } catch (err) {
       console.error(err)
+      if (showSpinner) {
+        setLoadError('Terjadi kesalahan jaringan saat memuat data layanan.')
+      }
     } finally {
-      setLoading(false)
+      if (showSpinner) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     let cancelled = false
+    const hasCache = Boolean(layananClientCache)
+    if (layananClientCache && Date.now() - layananClientCache.fetchedAt < CACHE_TTL_MS) {
+      return
+    }
+
     async function load() {
       try {
-        setLoading(true)
+        if (!hasCache) setLoading(true)
+        setLoadError('')
         const [resLay, resDest] = await Promise.all([
           fetch('/api/admin/layanan'),
           fetch('/api/admin/destinasi'),
         ])
-        const dataLay = await resLay.json()
-        const dataDest = await resDest.json()
+        const [dataLay, dataDest] = await Promise.all([resLay.json(), resDest.json()])
         if (cancelled) return
-        if (dataLay.success) setLayanans(dataLay.data)
-        if (dataDest.success) setDestinasis(dataDest.data)
+
+        let nextLayanans = layananClientCache?.layanans ?? []
+        let nextDestinasis = layananClientCache?.destinasis ?? []
+
+        if (!resLay.ok || !dataLay.success) {
+          if (!hasCache) {
+            setLoadError(dataLay.message || 'Gagal memuat daftar layanan.')
+          }
+        } else {
+          nextLayanans = dataLay.data
+          setLayanans(dataLay.data)
+        }
+        if (resDest.ok && dataDest.success) {
+          nextDestinasis = dataDest.data
+          setDestinasis(dataDest.data)
+        }
+        if (resLay.ok && dataLay.success) {
+          layananClientCache = {
+            layanans: nextLayanans,
+            destinasis: nextDestinasis,
+            fetchedAt: Date.now(),
+          }
+        }
       } catch (err) {
         console.error(err)
+        if (!cancelled && !hasCache) {
+          setLoadError('Terjadi kesalahan jaringan saat memuat data layanan.')
+        }
       } finally {
-        if (!cancelled) setLoading(false)
+        if (!cancelled && !hasCache) setLoading(false)
       }
     }
     load()
@@ -117,6 +221,15 @@ export default function AdminLayananPage() {
       cancelled = true
     }
   }, [])
+
+  // Peta destinasi untuk membaca foto, kategori, jam operasional, dan status populer asli
+  const destinasiMap = useMemo(() => {
+    const map = new Map<number, DestinasiOption>()
+    for (const d of destinasis) {
+      map.set(d.id, d)
+    }
+    return map
+  }, [destinasis])
 
   const openCreateModal = () => {
     setEditingId(null)
@@ -178,7 +291,7 @@ export default function AdminLayananPage() {
       )
       setIsModalOpen(false)
       setEditingId(null)
-      fetchData()
+      fetchData(false)
     } catch (err: unknown) {
       if (err instanceof Error) {
         setErrorMsg(err.message)
@@ -201,7 +314,14 @@ export default function AdminLayananPage() {
       })
       const data = await res.json()
       if (data.success) {
-        setLayanans((prev) => prev.filter((l) => l.id !== item.id))
+        setLayanans((prev) => {
+          const next = prev.filter((l) => l.id !== item.id)
+          if (layananClientCache) {
+            layananClientCache = { ...layananClientCache, layanans: next }
+          }
+          return next
+        })
+        if (detailItem?.id === item.id) setDetailItem(null)
         setSuccessMsg(`Layanan "${item.nama}" berhasil dihapus.`)
       } else {
         alert(data.message || 'Gagal menghapus layanan.')
@@ -212,251 +332,471 @@ export default function AdminLayananPage() {
     }
   }
 
-  const renderTipeBadge = (tipeVal: TipeLayananType) => {
-    switch (tipeVal) {
-      case 'TIKET':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <Ticket className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Tiket Masuk</span>
-          </span>
-        )
-      case 'TOUR_GUIDE':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full bg-blue-50 text-blue-800 border border-blue-200">
-            <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-            <span>Tour Guide</span>
-          </span>
-        )
-      case 'PENGINAPAN':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            <Home className="w-3.5 h-3.5 text-amber-600" />
-            <span>Penginapan</span>
-          </span>
-        )
-      case 'TRANSPORTASI':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-full bg-purple-50 text-purple-800 border border-purple-200">
-            <Car className="w-3.5 h-3.5 text-purple-600" />
-            <span>Transportasi</span>
-          </span>
-        )
-    }
-  }
+  const filteredLayanans = useMemo(() => {
+    if (activeTipe === 'ALL') return layanans
+    return layanans.filter((item) => item.tipe === activeTipe)
+  }, [layanans, activeTipe])
 
-  const filteredLayanans = layanans.filter((l) => {
-    const matchTipe = activeTipe === 'ALL' || l.tipe === activeTipe
-    const matchSearch =
-      l.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (l.destinasi?.nama ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (l.deskripsi ?? '').toLowerCase().includes(searchQuery.toLowerCase())
-    return matchTipe && matchSearch
-  })
+  const hasActiveFilter = activeTipe !== 'ALL'
+  const allRequiredFilled = Boolean(nama.trim() && tipe && harga !== '')
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
-            Kelola Layanan & Paket Wisata
+    <div className="space-y-5 sm:space-y-6">
+      {/* Header Halaman */}
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-[#0E384C] tracking-tight">
+            Kelola Layanan &amp; Paket Wisata
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Atur daftar tiket masuk, tour guide, penginapan, dan transportasi untuk pemesanan wisatawan.
-          </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/30 transition-all hover:scale-105 shrink-0 cursor-pointer"
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-tosca hover:bg-[#1DA7C4] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-[0_4px_14px_rgba(26,163,198,0.28)] hover:shadow-[0_6px_18px_rgba(29,167,196,0.34)] transition-all shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Layanan</span>
+          </button>
+
+          {/* Bubble Profil Admin — identik dengan halaman admin lainnya */}
+          <div className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full bg-white border border-border shadow-[0_2px_10px_rgba(14,59,76,0.06)] shrink-0">
+            <div className="w-8 h-8 rounded-full bg-linear-to-tr from-[#0E384C] to-tosca text-white text-xs font-bold flex items-center justify-center shrink-0">
+              AM
+            </div>
+            <div className="leading-tight hidden sm:block max-w-40">
+              <span className="text-xs font-bold text-[#0E384C] block truncate">
+                Administrator Maloka
+              </span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Navigasi Tab Jenis Layanan Asli */}
+      <div className="max-w-full">
+        <nav
+          aria-label="Tab Jenis Layanan"
+          className="inline-flex max-w-full bg-white rounded-2xl border border-[#E5F5F8] p-1.5 shadow-[0_4px_16px_rgba(14,59,76,0.06)] items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden"
         >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Layanan</span>
-        </button>
+          {LAYANAN_TABS.map((tab) => {
+            const isActive = activeTipe === tab.value
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => setActiveTipe(tab.value)}
+                className={`h-9 px-4 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                  isActive
+                    ? 'bg-tosca text-white shadow-xs'
+                    : 'text-[#4A5568] hover:text-[#0E384C] hover:bg-[#E6F7F9]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </nav>
       </div>
 
       {/* Notifikasi Sukses */}
       {successMsg && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded-xl bg-[#E6F7F9] border border-[#009688]/30 text-[#0E384C] text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 shadow-[0_2px_10px_rgba(14,59,76,0.05)]">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#009688] shrink-0" />
             <span>{successMsg}</span>
           </div>
           <button
+            type="button"
             onClick={() => setSuccessMsg('')}
-            className="text-emerald-600 hover:text-emerald-800 p-1 cursor-pointer"
+            aria-label="Tutup notifikasi"
+            className="text-[#4A5568] hover:text-[#0E384C] p-1 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Filter Tabs & Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 pb-3 text-xs font-semibold">
-          {(['ALL', 'TIKET', 'TOUR_GUIDE', 'PENGINAPAN', 'TRANSPORTASI'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTipe(tab)}
-              className={`px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
-                activeTipe === tab
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-gray-500 hover:text-gray-800 hover:bg-gray-100'
-              }`}
-            >
-              {tab === 'ALL' ? `Semua Layanan (${layanans.length})` : TIPE_LABELS[tab]}
-            </button>
-          ))}
+      {/* Notifikasi Error Muat Data */}
+      {loadError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-red-50 border border-red-100 text-red-700 text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchData(true)}
+            className="px-3 py-1 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-100 transition-colors cursor-pointer shrink-0"
+          >
+            Coba Lagi
+          </button>
         </div>
+      )}
 
-        <div className="relative">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama layanan, deskripsi, atau nama destinasi terkait..."
-            className="w-full pl-10 pr-4 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-hidden focus:border-emerald-600"
-          />
+      {/* Grid Card Layanan & Paket Wisata (3 Kolom Desktop) */}
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-[#E5F5F8] shadow-[0_6px_22px_rgba(14,59,76,0.09)] py-20 text-center">
+          <Loader2 className="w-7 h-7 animate-spin mx-auto mb-2.5 text-tosca" />
+          <p className="text-xs sm:text-sm font-medium text-[#4A5568]">
+            Memuat data layanan dari Supabase...
+          </p>
         </div>
-      </div>
+      ) : filteredLayanans.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {filteredLayanans.map((item) => {
+            return (
+              <article
+                key={item.id}
+                className="bg-white rounded-2xl border border-[#E5F5F8] shadow-[0_6px_22px_rgba(14,59,76,0.09)] hover:shadow-[0_10px_28px_rgba(14,59,76,0.12)] transition-shadow duration-200 p-4 sm:p-5 flex flex-col justify-between gap-4 h-full"
+              >
+                {/* Konten Utama Ringkas: Logo Kategori Kiri + Nama, ExternalLink & Deskripsi Kanan */}
+                <div className="flex items-start gap-3.5">
+                  <div className="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
+                    <Image
+                      src={TIPE_LOGOS[item.tipe]}
+                      alt={TIPE_LABELS[item.tipe]}
+                      fill
+                      unoptimized
+                      loading="eager"
+                      sizes="80px"
+                      className="object-contain"
+                    />
+                  </div>
 
-      {/* Tabel Layanan */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-100 text-gray-500 text-[11px] uppercase tracking-wider font-semibold">
-                <th className="py-3.5 px-6">Nama Layanan & Deskripsi</th>
-                <th className="py-3.5 px-6">Tipe Layanan</th>
-                <th className="py-3.5 px-6">Destinasi Terkait</th>
-                <th className="py-3.5 px-6">Harga Paket</th>
-                <th className="py-3.5 px-6">Dipesan</th>
-                <th className="py-3.5 px-6 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 text-gray-700">
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-gray-400">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                    <span>Memuat data layanan dari Supabase...</span>
-                  </td>
-                </tr>
-              ) : filteredLayanans.length > 0 ? (
-                filteredLayanans.map((item) => (
-                  <tr key={item.id} className="hover:bg-gray-50/80 transition-colors">
-                    <td className="py-4 px-6 max-w-md">
-                      <span className="font-bold text-gray-900 block">{item.nama}</span>
-                      {item.deskripsi && (
-                        <span className="text-xs text-gray-500 line-clamp-2 mt-0.5 block">
-                          {item.deskripsi}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3
+                        title={item.nama}
+                        className="text-[15px] font-bold text-[#0E384C] leading-snug line-clamp-2 min-w-0 flex-1"
+                      >
+                        {item.nama}
+                      </h3>
+                      {/* Ikon ExternalLink persegi sedikit membulat di pojok kanan atas card, sejajar dengan judul */}
+                      {item.destinasi && (
+                        <Link
+                          href={`/wisata/${item.destinasi.id}`}
+                          prefetch={true}
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Buka halaman ${item.destinasi.nama}`}
+                          aria-label={`Buka halaman ${item.destinasi.nama}`}
+                          className="w-7 h-7 rounded-lg bg-[#F0F9FF] border border-[#E5F5F8] hover:bg-tosca text-[#166D86] hover:text-white flex items-center justify-center transition-colors shrink-0"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        </Link>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-xs text-[#4A5568] leading-relaxed line-clamp-3">
+                      {item.deskripsi || (
+                        <span className="italic hover:bg-toscatext-placeholder">
+                          Belum ada deskripsi layanan.
                         </span>
                       )}
-                    </td>
-                    <td className="py-4 px-6 whitespace-nowrap">{renderTipeBadge(item.tipe)}</td>
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      {item.destinasi ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-800">
-                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>{item.destinasi.nama}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Area Aksi Bawah (tanpa garis pemisah/divider): Edit & Hapus di Kiri, Detail di Kanan */}
+                <div className="mt-auto pt-1 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openEditModal(item)
+                      }}
+                      title="Edit Layanan"
+                      aria-label={`Edit layanan ${item.nama}`}
+                      className="h-9 px-3.5 rounded-lg bg-[#E6F5FA] hover:bg-tosca text-[#166D86] hover:text-white active:scale-95 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5 shrink-0" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleDelete(item)
+                      }}
+                      title="Hapus Layanan"
+                      aria-label={`Hapus layanan ${item.nama}`}
+                      className="h-9 px-3.5 rounded-lg bg-[#FEF2F2] hover:bg-red-500 text-red-600 hover:text-white active:scale-95 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setDetailItem(item)
+                    }}
+                    title="Lihat Detail Layanan"
+                    aria-label={`Lihat detail layanan ${item.nama}`}
+                    className="h-9 px-3.5 rounded-lg bg-white hover:bg-[#F0F9FF] text-[#0E384C] hover:text-[#166D86] border border-border hover:border-tosca/50 active:scale-95 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0"
+                  >
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span>Detail</span>
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-dashed border-tosca/50 shadow-[0_6px_22px_rgba(14,59,76,0.09)] py-16 px-6 text-center">
+          <Ticket className="w-8 h-8 mx-auto mb-2.5 text-tosca" />
+          <p className="text-sm font-bold text-[#0E384C]">
+            {hasActiveFilter
+              ? 'Belum ada layanan pada kategori ini'
+              : 'Belum ada layanan terdaftar'}
+          </p>
+          <p className="text-xs text-[#4A5568] mt-1">
+            {hasActiveFilter
+              ? 'Pilih tab kategori lain atau tampilkan semua layanan wisata.'
+              : 'Tambahkan layanan atau paket wisata baru untuk pemesanan wisatawan.'}
+          </p>
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={() => setActiveTipe('ALL')}
+              className="mt-4 inline-flex items-center h-9 px-4 rounded-xl bg-tosca hover:bg-[#1DA7C4] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Tampilkan Semua Layanan
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* MODAL DETAIL LAYANAN */}
+      {detailItem && (() => {
+        const linkedDest = detailItem.destinasiId
+          ? destinasiMap.get(detailItem.destinasiId)
+          : undefined
+        const style = TIPE_STYLES[detailItem.tipe]
+        const hargaNumber = Number(detailItem.harga) || 0
+        const formattedHarga =
+          hargaNumber === 0
+            ? 'Gratis'
+            : `Rp ${hargaNumber.toLocaleString('id-ID')}`
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Detail ${detailItem.nama}`}
+            className="fixed inset-0 z-50 bg-[#0E384C]/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+            onClick={() => setDetailItem(null)}
+          >
+            <div
+              className="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full shadow-2xl border border-[#E5F5F8] max-h-[92vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E5F5F8] flex items-center justify-between gap-4 shrink-0 bg-white">
+                <h3 className="text-lg font-extrabold text-[#0E384C] tracking-tight min-w-0">
+                  Detail Layanan
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDetailItem(null)}
+                  aria-label="Tutup detail"
+                  className="w-9 h-9 rounded-xl border border-[#E5F5F8] bg-white hover:bg-[#F0F9FF] text-[#4A5568] hover:text-[#0E384C] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
+                <div className="flex items-start gap-4">
+                  <div className="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 flex items-center justify-center">
+                    <Image
+                      src={TIPE_LOGOS[detailItem.tipe]}
+                      alt={TIPE_LABELS[detailItem.tipe]}
+                      fill
+                      unoptimized
+                      sizes="80px"
+                      className="object-contain"
+                    />
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <span
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                      style={{ backgroundColor: style.bg, color: style.text }}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: style.dot }}
+                      />
+                      {TIPE_LABELS[detailItem.tipe]}
+                    </span>
+                    <h4 className="text-base font-extrabold text-[#0E384C] leading-snug">
+                      {detailItem.nama}
+                    </h4>
+                    <p className="text-lg font-black text-[#166D86] tabular-nums">
+                      {formattedHarga}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Bagian Destinasi Terkait: judul dan tombol ExternalLink berada DI LUAR card destinasi */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0E384C]">
+                      Destinasi Terkait
+                    </span>
+                    {detailItem.destinasi && (
+                      <Link
+                        href={`/wisata/${detailItem.destinasi.id}`}
+                        prefetch={true}
+                        onClick={(e) => e.stopPropagation()}
+                        title={`Buka halaman ${detailItem.destinasi.nama}`}
+                        aria-label={`Buka halaman ${detailItem.destinasi.nama}`}
+                        className="w-7 h-7 rounded-lg bg-white border border-[#E5F5F8] hover:bg-[#E6F7F9] text-[#166D86] hover:text-tosca flex items-center justify-center transition-colors shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                      </Link>
+                    )}
+                  </div>
+
+                  <div className="rounded-2xl bg-[#F0F9FF] border border-[#E5F5F8] p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[#4A5568]">Lokasi Wisata</span>
+                      {detailItem.destinasi ? (
+                        <span className="inline-flex items-center gap-1 font-bold text-[#0E384C]">
+                          <MapPin className="w-3.5 h-3.5 text-[#188A98] shrink-0" />
+                          <span>{detailItem.destinasi.nama}</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500">
-                          <Globe className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                          <span>Umum (Semua Wisata)</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#0E384C]">
+                          <Globe className="w-3.5 h-3.5 text-[#188A98] shrink-0" />
+                          Umum (Semua Wisata)
                         </span>
                       )}
-                    </td>
-                    <td className="py-4 px-6 font-extrabold text-gray-900 whitespace-nowrap">
-                      Rp {Number(item.harga).toLocaleString('id-ID')}
-                    </td>
-                    <td className="py-4 px-6 whitespace-nowrap">
-                      <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">
-                        {item._count?.detailPesanans ?? 0}x transaksi
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => openEditModal(item)}
-                          className="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                          title="Edit Layanan"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item)}
-                          className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                          title="Hapus Layanan"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                    </div>
+
+                    {linkedDest?.jamBuka && linkedDest?.jamTutup && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[#4A5568]">Jam Operasional Destinasi</span>
+                        <span className="font-semibold text-[#0E384C] tabular-nums">
+                          {linkedDest.jamBuka} - {linkedDest.jamTutup}
+                        </span>
                       </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-gray-400">
-                    Tidak ada layanan yang cocok dengan filter pencarian.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[#4A5568]">Total Dipesan</span>
+                      <span className="font-bold text-[#0E384C] tabular-nums">
+                        {detailItem._count?.detailPesanans ?? 0}x transaksi
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h5 className="text-xs font-bold text-[#0E384C] mb-1.5">
+                    Deskripsi Fasilitas
+                  </h5>
+                  <p className="text-xs sm:text-sm text-[#4A5568] leading-relaxed whitespace-pre-line">
+                    {detailItem.deskripsi || 'Belum ada deskripsi fasilitas untuk layanan ini.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-5 sm:px-6 py-4 border-t border-[#E5F5F8] bg-[#F0F9FF]/45 flex items-center justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDetailItem(null)}
+                  className="h-10 px-5 rounded-xl border border-[#E5F5F8] bg-white hover:bg-[#F2F4F5] text-[#4A5568] hover:text-[#0E384C] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = detailItem
+                    setDetailItem(null)
+                    openEditModal(target)
+                  }}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-tosca hover:bg-[#1DA7C4] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-[0_4px_14px_rgba(26,163,198,0.28)] transition-all cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Layanan</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* MODAL TAMBAH / EDIT LAYANAN */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-gray-100 my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-6">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  {editingId !== null ? 'Edit Layanan Wisata' : 'Tambah Layanan Baru'}
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Layanan ini akan tampil sebagai pilihan paket di formulir pemesanan wisatawan.
-                </p>
-              </div>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingId !== null ? 'Edit Layanan Wisata' : 'Tambah Layanan Baru'}
+          className="fixed inset-0 z-50 bg-[#0E384C]/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+        >
+          <form
+            onSubmit={handleSubmit}
+            className="bg-white rounded-2xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-[#E5F5F8] max-h-[92vh] flex flex-col overflow-hidden"
+          >
+            {/* Header Modal (bersih tanpa ikon dekoratif) */}
+            <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E5F5F8] flex items-center justify-between gap-4 shrink-0 bg-white">
+              <h3 className="text-lg font-extrabold text-[#0E384C] tracking-tight min-w-0">
+                {editingId !== null ? 'Edit Layanan Wisata' : 'Tambah Layanan Baru'}
+              </h3>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
+                aria-label="Tutup modal"
+                className="w-9 h-9 rounded-xl border border-[#E5F5F8] bg-white hover:bg-[#F0F9FF] text-[#4A5568] hover:text-[#0E384C] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {errorMsg && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 text-red-700 text-xs font-medium flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
+            {/* Body Modal */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-red-50 border border-red-100 text-red-700 text-xs font-medium flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Nama Layanan / Paket *</label>
+                <label className="block text-xs sm:text-[13px] font-bold text-[#0E384C] mb-1.5">
+                  Nama Layanan / Paket <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   required
                   value={nama}
                   onChange={(e) => setNama(e.target.value)}
                   placeholder="Contoh: Sewa Jeep Sunrise Punthuk Setumbu"
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0E384C] placeholder:text-[#4A5568]/60 hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Tipe Layanan *</label>
+                  <label className="block text-xs sm:text-[13px] font-bold text-[#0E384C] mb-1.5">
+                    Tipe Layanan <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={tipe}
                     onChange={(e) => setTipe(e.target.value as TipeLayananType)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600 bg-white"
+                    className="w-full h-11 px-3.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0E384C] hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all"
                   >
                     <option value="TIKET">Tiket Masuk</option>
                     <option value="TOUR_GUIDE">Tour Guide (Pemandu)</option>
@@ -466,67 +806,99 @@ export default function AdminLayananPage() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Harga Layanan (Rp) *</label>
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={harga}
-                    onChange={(e) => setHarga(e.target.value)}
-                    placeholder="150000"
-                    className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600"
-                  />
+                  <label className="block text-xs sm:text-[13px] font-bold text-[#0E384C] mb-1.5">
+                    Harga Layanan (Rp) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="text-xs font-bold text-[#188A98] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                      Rp
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={harga}
+                      onChange={(e) => setHarga(e.target.value)}
+                      placeholder="150000"
+                      className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0E384C] placeholder:text-[#4A5568]/60 hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all tabular-nums"
+                    />
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">
+                <label className="block text-xs sm:text-[13px] font-bold text-[#0E384C] mb-1.5">
                   Destinasi Wisata Terkait (Opsional)
                 </label>
                 <select
                   value={destinasiId}
                   onChange={(e) => setDestinasiId(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600 bg-white"
+                  className="w-full h-11 px-3.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0E384C] hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all"
                 >
-                  <option value="">🌐 Layanan Umum / Berlaku untuk Semua Destinasi</option>
+                  <option value="">Layanan Umum / Berlaku untuk Semua Destinasi</option>
                   {destinasis.map((d) => (
                     <option key={d.id} value={String(d.id)}>
-                      📍 {d.nama} ({d.lokasi})
+                      {d.nama} ({d.lokasi})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Deskripsi Fasilitas</label>
+                <label className="block text-xs sm:text-[13px] font-bold text-[#0E384C] mb-1.5">
+                  Deskripsi Fasilitas
+                </label>
                 <textarea
                   rows={3}
                   value={deskripsi}
                   onChange={(e) => setDeskripsi(e.target.value)}
                   placeholder="Rincian fasilitas, durasi layanan, atau kapasitas penumpang..."
-                  className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-sm focus:outline-hidden focus:border-emerald-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E5F5F8] bg-white text-sm text-[#0E384C] placeholder:text-[#4A5568]/60 leading-relaxed hover:border-tosca/50 focus:outline-hidden focus:border-tosca focus:ring-4 focus:ring-tosca/12 transition-all resize-y"
                 />
               </div>
+            </div>
 
-              <div className="pt-4 border-t border-gray-100 flex items-center justify-end gap-3">
+            {/* Footer Modal */}
+            <div className="px-5 sm:px-6 py-4 border-t border-[#E5F5F8] bg-[#F0F9FF]/45 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                  allRequiredFilled
+                    ? 'bg-[#E6F7F9] text-[#00796B] border-[#009688]/25'
+                    : 'bg-[#FEF5E6] text-[#9A6005] border-[#F9A524]/30'
+                }`}
+              >
+                {allRequiredFilled ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#009688] shrink-0" />
+                ) : (
+                  <AlertCircle className="w-3.5 h-3.5 text-[#D9820B] shrink-0" />
+                )}
+                <span>
+                  {allRequiredFilled
+                    ? 'Semua data wajib (*) terisi'
+                    : 'Lengkapi kolom bertanda (*)'}
+                </span>
+              </span>
+
+              <div className="flex items-center gap-2.5 ml-auto">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold cursor-pointer"
+                  className="h-10 px-5 rounded-xl border border-[#E5F5F8] bg-white hover:bg-[#F2F4F5] text-[#4A5568] hover:text-[#0E384C] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/30 transition-all disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl bg-tosca hover:bg-[#1DA7C4] active:scale-95 text-white text-xs sm:text-sm font-bold shadow-[0_4px_14px_rgba(26,163,198,0.28)] hover:shadow-[0_6px_18px_rgba(29,167,196,0.34)] transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{editingId !== null ? 'Simpan Perubahan' : 'Simpan Layanan'}</span>
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{editingId !== null ? 'Perbarui Layanan' : 'Simpan Layanan'}</span>
+                  {!submitting && <ArrowRight className="w-4 h-4" />}
                 </button>
               </div>
-            </form>
-          </div>
+            </div>
+          </form>
         </div>
       )}
     </div>
